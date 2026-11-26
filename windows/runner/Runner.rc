@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.mc00" "\0"
-            VALUE "FileDescription", "mc00_flash" "\0"
+            VALUE "CompanyName", "com.mc00.flash" "\0"
+            VALUE "FileDescription", "mc00Flash" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "mc00_flash" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.mc00. All rights reserved." "\0"
+            VALUE "InternalName", "mc00Flash" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 mc00Flash Contributors. Licensed under GPL-3.0." "\0"
             VALUE "OriginalFilename", "mc00_flash.exe" "\0"
-            VALUE "ProductName", "mc00_flash" "\0"
+            VALUE "ProductName", "mc00Flash" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
