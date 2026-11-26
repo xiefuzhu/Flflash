@@ -1,0 +1,45 @@
+name: mc00_flash
+description: "Offline cross-platform flashcard learning app with CSV exchange and optional AI quiz."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  prism_ui:
+    git:
+      url: https://github.com/chen08209/prism_ui.git
+      ref: 6c47901cc80b5325bdb9650579ca2e000a60b39e
+  flutter_riverpod: ^3.5.0
+  drift: ^2.35.4
+  drift_flutter: ^0.3.1
+  sqlite3: ^3.5.2
+  uuid: ^4.6.0
+  file_picker: ^13.4.1
+  share_plus: ^13.3.1
+  cross_file: ^0.3.5+5
+  path_provider: ^2.1.6
+  path: ^1.9.1
+  shared_preferences: ^2.5.6
+  window_manager: ^0.5.2
+  http: ^1.6.0
+  flutter_secure_storage: ^11.2.0
+  fast_gbk: ^1.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  drift_dev: ^2.35.3
+  build_runner: ^2.17.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    - LICENSE
+    - NOTICE
