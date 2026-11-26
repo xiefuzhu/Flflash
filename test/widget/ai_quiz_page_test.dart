@@ -232,6 +232,7 @@ void main() {
       _setViewportSize(tester, const Size(1200, 960));
       final harness = await TestAppHarness.create();
       addTearDown(harness.dispose);
+      await harness.prefs.setString(ThemeStorageKeys.liquidGlass, 'off');
 
       await tester.pumpWidget(
         ProviderScope(
@@ -758,7 +759,6 @@ void main() {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final prefs = await SharedPreferences.getInstance();
       final db = createTestDatabase();
-      addTearDown(db.close);
 
       final deckRepo = DriftDeckRepository(db: db, prefs: prefs);
       final secureStore = InMemorySecureKeyValueStore();
@@ -977,7 +977,9 @@ void main() {
       expect(reviewStateRows, isEmpty);
       expect(reviewLogRows, isEmpty);
 
+      await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 7));
+      await tester.runAsync(db.close);
     },
   );
 }

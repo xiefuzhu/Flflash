@@ -32,8 +32,17 @@ jobs:
       - name: Run static analysis
         run: flutter analyze
 
-      - name: Run tests
-        run: flutter test --reporter expanded
+      - name: Run core, feature, and contract tests
+        run: flutter test --reporter expanded test/core test/features test/support test/widget_test.dart
+
+      - name: Run widget test suites
+        run: |
+          flutter test --reporter expanded test/widget/app_smoke_test.dart
+          flutter test --reporter expanded test/widget/card_editor_test.dart
+          flutter test --reporter expanded test/widget/deck_detail_test.dart
+          flutter test --reporter expanded test/widget/csv_import_preview_test.dart
+          flutter test --reporter expanded test/widget/review_page_test.dart
+          flutter test --reporter expanded test/widget/ai_quiz_page_test.dart
 
   build-windows:
     name: Build Windows x64

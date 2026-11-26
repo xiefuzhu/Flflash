@@ -812,6 +812,12 @@ class DriftReviewRepository implements ReviewRepository {
         unawaited(emitLatest());
       });
 
+      controller.onResume = () {
+        unawaited(emitLatest());
+      };
+
+      unawaited(emitLatest());
+
       controller.onCancel = () async {
         cancelled = true;
         await dbSub.cancel();

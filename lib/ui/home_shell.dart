@@ -6,7 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/window/desktop_window_manager.dart';
 import '../app/window/window_header_shell.dart';
-import '../core/contracts/app_providers.dart';
+import '../core/contracts/contracts.dart';
+import '../core/models/csv_models.dart';
 import '../features/settings/settings_page.dart';
 import 'nested_sheet.dart';
 import 'prism.dart';
@@ -61,6 +62,66 @@ class HomeShell extends ConsumerStatefulWidget {
 class _HomeShellState extends ConsumerState<HomeShell> {
   final GlobalKey _tabsStackKey = GlobalKey(debugLabel: 'home_shell_tabs');
   bool _wideSidebarExpanded = true;
+  StreamSubscription<IncomingCsvPayload>? _incomingCsvSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      _bindIncomingCsvSource();
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_incomingCsvSubscription?.cancel() ?? Future<void>.value());
+    super.dispose();
+  }
+
+  void _bindIncomingCsvSource() {
+    final IncomingCsvSource source;
+    try {
+      source = ref.read(incomingCsvSourceProvider);
+    } on Object {
+      return;
+    }
+
+    _incomingCsvSubscription = source.watchIncomingCsv().listen((payload) {
+      if (!mounted) {
+        return;
+      }
+      unawaited(_openIncomingCsvPayload(payload));
+    });
+
+    unawaited(
+      source.consumeInitialCsv().then((initialPayload) async {
+        if (!mounted || initialPayload == null) {
+          return;
+        }
+        await _openIncomingCsvPayload(initialPayload);
+      }),
+    );
+  }
+
+  Future<void> _openIncomingCsvPayload(IncomingCsvPayload payload) async {
+    try {
+      await ref
+          .read(appFeatureLauncherProvider)
+          .openCsvImportFlow(context, incomingPayload: payload);
+    } on UnimplementedError {
+      // Unwired in isolated Stage 1 placeholder widget tests.
+    } on Object catch (error) {
+      if (mounted) {
+        BannerHost.maybeOf(context)?.show(
+          '打开外部 CSV 失败：$error',
+          level: BannerLevel.error,
+        );
+      }
+    }
+  }
 
   static final List<SidebarDestination> _sidebarDestinations = [
     for (final item in kPrimaryDestinations)

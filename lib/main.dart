@@ -4,7 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/application.dart';
 import 'app/window/desktop_window_manager.dart';
-import 'core/contracts/app_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,9 +12,9 @@ Future<void> main() async {
 
   runApp(
     ProviderScope(
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(sharedPreferences),
-      ],
+      overrides: buildAppProviderOverrides(
+        sharedPreferences: sharedPreferences,
+      ),
       child: const Application(),
     ),
   );
