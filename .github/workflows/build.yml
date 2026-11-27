@@ -8,13 +8,19 @@ on:
       - 'v*'
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '可选：填写版本号（如 v1.0.0）则在三端构建完成后自动发布 GitHub Release；留空仅构建'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && !(github.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
 
 env:
   FLUTTER_VERSION: '3.47.7'
@@ -300,3 +306,98 @@ jobs:
       - name: Clean up temporary keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/mc00-release.keystore"
+
+  release:
+    name: Publish GitHub Release
+    needs:
+      - build-windows
+      - build-macos
+      - build-android
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: Prepare release assets and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          find release-artifacts -type f -exec cp {} release-assets/ \;
+
+          ASSET_COUNT="$(find release-assets -maxdepth 1 -type f | wc -l | tr -d ' ')"
+          if [ "$ASSET_COUNT" -ne 5 ]; then
+            echo "Expected 5 release artifacts, found $ASSET_COUNT:" >&2
+            ls -la release-assets >&2
+            exit 1
+          fi
+
+          (cd release-assets && LC_ALL=C sha256sum * > ../SHA256SUMS.txt)
+          mv SHA256SUMS.txt release-assets/SHA256SUMS.txt
+
+          if [ -f "release-assets/app-arm64-v8a-release.apk" ]; then
+            ANDROID_NOTE='`app-arm64-v8a-release.apk`（正式签名）'
+          else
+            ANDROID_NOTE='`app-arm64-v8a-release-debugsigned.apk`（调试签名；配置 Android 签名 Secrets 后自动切换为正式签名）'
+          fi
+
+          cat > release-notes.md <<'EOF'
+          ### 下载说明
+          - **Windows x64**：便携版 `mc00Flash-windows-x64-portable.zip` / 安装程序 `mc00Flash-windows-x64-setup.exe`
+          - **macOS arm64 (Apple Silicon)**：`mc00Flash-macos-arm64.dmg` 或 `mc00Flash-macos-arm64.zip`（未公证，首次打开请右键点击「打开」或在「系统设置 → 隐私与安全性」中放行）
+          EOF
+          printf -- '- **Android arm64-v8a**：%s\n' "$ANDROID_NOTE" >> release-notes.md
+          printf -- '- **校验文件**：`SHA256SUMS.txt`\n' >> release-notes.md
+
+          ls -lh release-assets
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_RELEASE_TAG" ]; then
+            RELEASE_TAG="$INPUT_RELEASE_TAG"
+          else
+            RELEASE_TAG="$REF_NAME"
+          fi
+
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+(\.[0-9]+)*([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag '$RELEASE_TAG'. Expected tag like v1.0.0 or v1.0.0-beta.1." >&2
+            exit 1
+          fi
+
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; uploading updated assets."
+            gh release upload "$RELEASE_TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            echo "Creating GitHub Release $RELEASE_TAG..."
+            if [[ "$RELEASE_TAG" == *-* ]]; then
+              gh release create "$RELEASE_TAG" release-assets/* \
+                --repo "$GITHUB_REPOSITORY" \
+                --target "$GITHUB_SHA" \
+                --title "mc00Flash $RELEASE_TAG" \
+                --notes-file release-notes.md \
+                --generate-notes \
+                --prerelease
+            else
+              gh release create "$RELEASE_TAG" release-assets/* \
+                --repo "$GITHUB_REPOSITORY" \
+                --target "$GITHUB_SHA" \
+                --title "mc00Flash $RELEASE_TAG" \
+                --notes-file release-notes.md \
+                --generate-notes
+            fi
+          fi
