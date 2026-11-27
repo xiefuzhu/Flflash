@@ -55,10 +55,11 @@ class ReviewPage extends ConsumerStatefulWidget {
 }
 
 class _ReviewPageState extends ConsumerState<ReviewPage> {
-  final ValueNotifier<bool> _barLoading = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _barLoading = ValueNotifier<bool>(true);
   final FocusNode _shortcutFocusNode = FocusNode(
     debugLabel: 'review_page_shortcuts',
   );
+  ProviderSubscription<ReviewViewState>? _barLoadingSub;
   String? _promptedConflictSessionId;
   bool _conflictDialogOpen = false;
 
@@ -66,7 +67,36 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
       ref.read(reviewControllerProvider(widget.request).notifier);
 
   @override
+  void initState() {
+    super.initState();
+    _bindBarLoadingListener();
+  }
+
+  @override
+  void didUpdateWidget(covariant ReviewPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.request != widget.request) {
+      _bindBarLoadingListener();
+    }
+  }
+
+  void _bindBarLoadingListener() {
+    _barLoadingSub?.close();
+    _barLoadingSub = ref.listenManual<ReviewViewState>(
+      reviewControllerProvider(widget.request),
+      (_, next) {
+        final busy = next.isLoading || next.isSubmitting;
+        if (_barLoading.value != busy) {
+          _barLoading.value = busy;
+        }
+      },
+      fireImmediately: true,
+    );
+  }
+
+  @override
   void dispose() {
+    _barLoadingSub?.close();
     _barLoading.dispose();
     _shortcutFocusNode.dispose();
     super.dispose();
@@ -336,7 +366,6 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
   @override
   Widget build(BuildContext context) {
     final viewState = ref.watch(reviewControllerProvider(widget.request));
-    _barLoading.value = viewState.isLoading || viewState.isSubmitting;
 
     final conflict = viewState.conflictSession;
     if (conflict != null && _promptedConflictSessionId != conflict.sessionId) {

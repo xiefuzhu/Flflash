@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -112,9 +111,7 @@ class DesktopWindowManager with WindowListener {
           _isMaximized.value = await windowManager.isMaximized();
           _isFullScreen.value = await windowManager.isFullScreen();
           await windowManager.show();
-          if (!Platform.environment.containsKey('MC00_CAPTURE_SCENE')) {
-            await windowManager.focus();
-          }
+          await windowManager.focus();
         } on Object {
           // Ignore transient platform channel failures during early startup.
         }

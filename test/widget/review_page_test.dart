@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:drift/drift.dart' hide Column, isNotNull, isNull;
 import 'package:flutter/services.dart';
@@ -31,6 +32,7 @@ class _ControllableReviewRepository implements ReviewRepository {
 
   final ReviewRepository _inner;
   Completer<void>? submitGate;
+  Completer<void>? revealGate;
   int submitCallCount = 0;
 
   @override
@@ -66,8 +68,15 @@ class _ControllableReviewRepository implements ReviewRepository {
       _inner.getTodayProgress(now: now);
 
   @override
-  Future<ReviewSessionSnapshot> markCurrentCardRevealed(String sessionId) =>
-      _inner.markCurrentCardRevealed(sessionId);
+  Future<ReviewSessionSnapshot> markCurrentCardRevealed(
+    String sessionId,
+  ) async {
+    final gate = revealGate;
+    if (gate != null && !gate.isCompleted) {
+      await gate.future;
+    }
+    return _inner.markCurrentCardRevealed(sessionId);
+  }
 
   @override
   Future<ReviewSessionSnapshot?> resumeActiveSession({DateTime? now}) =>
@@ -658,6 +667,85 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(await rig.reviewRepo.getDailyNewCardsPerDeck(), 50);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(Duration.zero);
+      },
+    );
+
+    testReviewWidgets(
+      'mouse click on reveal and rating buttons across async submitting frames triggers zero dirty or InheritedElement assertions',
+      (tester) async {
+        _setViewportSize(tester, const Size(1240, 860));
+        final deck = await rig.deckRepo.createDeck(name: '鼠标点击跨帧回归组');
+        await rig.deckRepo.saveCard(
+          SaveCardInput(
+            deckId: deck.id,
+            front: 'TCP 三次握手：\n1. SYN\n2. SYN+ACK',
+            back: '0012',
+            tags: const <String>['TCP', '前导零'],
+          ),
+        );
+
+        await _mountWithRig(tester, rig, ReviewPage.deck(deckId: deck.id));
+
+        final revealGate = Completer<void>();
+        rig.reviewRepo.revealGate = revealGate;
+
+        final gesture = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.addPointer(location: const Offset(16, 16));
+        await tester.pump();
+
+        // Hover, press, and release `review_reveal_button` while `revealGate`
+        // holds `isSubmitting == true` across frames (button disables itself
+        // while PressSurface's release tint animation is active).
+        final revealCenter = tester.getCenter(
+          find.byKey(const ValueKey<String>('review_reveal_button')),
+        );
+        await gesture.moveTo(revealCenter);
+        await tester.pump(const Duration(milliseconds: 20));
+        await gesture.down(revealCenter);
+        await tester.pump(const Duration(milliseconds: 16));
+        await gesture.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 32));
+
+        final disabledRevealBtn = tester.widget<FilledButton>(
+          find.byKey(const ValueKey<String>('review_reveal_button')),
+        );
+        expect(disabledRevealBtn.onPressed, isNull);
+
+        revealGate.complete();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 220));
+        expect(find.text('0012'), findsOneWidget);
+
+        // Hover, press, and release `review_rate_remembered_button` across
+        // an in-flight `submitGate` frame as well.
+        final submitGate = Completer<void>();
+        rig.reviewRepo.submitGate = submitGate;
+
+        final rememberedCenter = tester.getCenter(
+          find.byKey(const ValueKey<String>('review_rate_remembered_button')),
+        );
+        await gesture.moveTo(rememberedCenter);
+        await tester.pump(const Duration(milliseconds: 20));
+        await gesture.down(rememberedCenter);
+        await tester.pump(const Duration(milliseconds: 16));
+        await gesture.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 32));
+
+        final disabledRememberedBtn = tester.widget<FilledButton>(
+          find.byKey(const ValueKey<String>('review_rate_remembered_button')),
+        );
+        expect(disabledRememberedBtn.onPressed, isNull);
+
+        submitGate.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('今日第 2 / 4 次'), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(Duration.zero);
