@@ -12,10 +12,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   verify:
     name: Analyze and Test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,7 +41,9 @@ jobs:
         run: flutter test --reporter expanded test/core test/features test/support test/widget_test.dart
 
       - name: Run widget test suites
+        shell: bash
         run: |
+          set -euo pipefail
           flutter test --reporter expanded test/widget/app_smoke_test.dart
           flutter test --reporter expanded test/widget/card_editor_test.dart
           flutter test --reporter expanded test/widget/deck_detail_test.dart
@@ -48,6 +55,7 @@ jobs:
     name: Build Windows x64
     needs: verify
     runs-on: windows-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -60,6 +68,9 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Enable Windows desktop target
+        run: flutter config --enable-windows-desktop
 
       - name: Build Windows Release
         run: flutter build windows --release
@@ -87,14 +98,22 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          $isccCandidates = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe")
+          )
           $isccCmd = Get-Command iscc -ErrorAction SilentlyContinue
           if ($isccCmd) {
             $isccPath = $isccCmd.Source
-          } elseif (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") {
-            $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           } else {
+            $isccPath = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $isccPath) {
             choco install innosetup --no-progress -y
-            $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            $isccPath = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $isccPath -or -not (Test-Path $isccPath)) {
+            throw "Inno Setup compiler (ISCC.exe) not found after installation."
           }
 
           $releaseDir = Join-Path $PWD "build\windows\x64\runner\Release"
@@ -124,6 +143,7 @@ jobs:
     name: Build macOS arm64
     needs: verify
     runs-on: macos-15
+    timeout-minutes: 35
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -136,6 +156,9 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Enable macOS desktop target
+        run: flutter config --enable-macos-desktop
 
       - name: Build macOS Release
         run: flutter build macos --release
@@ -180,6 +203,7 @@ jobs:
     name: Build Android arm64-v8a
     needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -189,6 +213,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2

@@ -123,20 +123,17 @@ android {
             }
             assembleProvider.configure {
                 doLast {
+                    val packageDir = packageApplicationProvider.get().outputDirectory.get().asFile
                     val flutterApkDir = layout.buildDirectory.dir("outputs/flutter-apk").get().asFile
-                    if (flutterApkDir.isDirectory) {
-                        flutterApkDir.listFiles()
+                    if (packageDir.isDirectory) {
+                        flutterApkDir.mkdirs()
+                        packageDir.listFiles()
                             ?.filter { file ->
-                                file.isFile &&
-                                    file.name.endsWith("-release.apk") &&
-                                    !file.name.endsWith("-debugsigned.apk")
+                                file.isFile && file.name.endsWith("-debugsigned.apk")
                             }
-                            ?.forEach { releaseApk ->
-                                val debugSignedApk = File(
-                                    flutterApkDir,
-                                    releaseApk.name.removeSuffix(".apk") + "-debugsigned.apk",
-                                )
-                                releaseApk.copyTo(debugSignedApk, overwrite = true)
+                            ?.forEach { debugSignedApk ->
+                                val target = File(flutterApkDir, debugSignedApk.name)
+                                debugSignedApk.copyTo(target, overwrite = true)
                             }
                     }
                 }
